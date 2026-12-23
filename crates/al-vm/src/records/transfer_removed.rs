@@ -246,7 +246,9 @@ pub(crate) fn removed_pair_measured(
         Some(Assumption::TransferFieldsRemovedSourceOtherApp)
     } else if removed == (true, false) && removed_source_types(from, to, apps, |e| enums(e, apps.table_apps.1)) {
         Some(Assumption::TransferFieldsRemovedSourceTypes)
-    } else if removed == (true, false) && removed_text_code(from, to, args, state, apps) {
+    } else if removed == (true, false)
+        && (removed_text_code(from, to, args, state, apps) || (apps.one && nup_text_code(from, to)))
+    {
         Some(Assumption::TransferFieldsRemovedTextCode)
     } else {
         None
@@ -322,6 +324,12 @@ fn removed_source_types(from: &RtType, to: &RtType, apps: TransferApps<'_>, enum
         }
         _ => false,
     }
+}
+
+/// netik's fork: a removed Code or Text field into a live one, any lengths, arguments and record states.
+fn nup_text_code(from: &RtType, to: &RtType) -> bool {
+    use RtType::{Code, Text};
+    cfg!(feature = "nup") && matches!(from, Code(_) | Text(_)) && matches!(to, Code(_) | Text(_))
 }
 
 /// The cells of corpus PR 2067 (record/crud/TransferFieldsRemovedText.al at 2f22132d17, assumption

@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[features]
+# netik's fork: serves what upstream refuses as not measured (tests/nup/README.md).
+nup = []
+
 [dependencies]
 al-data.workspace = true
 al-builtins.workspace = true

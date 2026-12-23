@@ -16,6 +16,8 @@ path = "src/main.rs"
 # on glibc, macOS and Windows mimalloc is also faster for the compile and the run.
 default = ["mimalloc"]
 mimalloc = ["dep:mimalloc"]
+# netik's fork (tests/nup/README.md); only nup-release.yml turns it on.
+nup = ["al-vm/nup"]
 
 [dependencies]
 al-bcdb-std = { path = "../al-bcdb-std" }

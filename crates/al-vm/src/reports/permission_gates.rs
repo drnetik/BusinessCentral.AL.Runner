@@ -464,10 +464,24 @@ impl Session {
         Ok(())
     }
 
+    /// netik's fork: a report whose properties are `X` runs like one without them where upstream refuses. A lowered session still
+    /// refuses an Execute denial (`execute_declaring`), which `X` may lift on BC.
+    fn nup_serves(&self, object: usize) -> bool {
+        cfg!(feature = "nup")
+            && matches!(
+                self.report_inherent(object),
+                ReportInherent::X | ReportInherent::Entitlements
+            )
+    }
+
     /// Main's refusal of a report that declares either property (`Report "X": report property ... is not supported yet`; the first in
     /// source order, as on main): the answer of every use this PR does not serve.
     pub(super) fn declaring_refused(&self, object: usize) -> Result<(), Signal> {
         if self.report_inherent(object) == ReportInherent::Absent {
+            return Ok(());
+        }
+        if self.nup_serves(object) {
+            assume(Assumption::ReportInherentPermissionsExecute);
             return Ok(());
         }
         let name = &self.engine.program.objects.heads()[object].name;
@@ -630,6 +644,10 @@ impl Session {
     /// What no start form changes, in any session: the probe started every report from test code, so a start with an event subscriber on
     /// the call stack, or by the code of a report anywhere on it, is refused.
     fn start_context_refused(&self, object: usize) -> Result<(), Signal> {
+        // No permission is checked in an unlowered session, whoever starts the report.
+        if self.nup_serves(object) && !self.report_restricted() {
+            return Ok(());
+        }
         let objects = &self.engine.program.objects;
         let refuse = |by: &str| {
             let o = &objects.heads()[object];

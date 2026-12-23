@@ -61,9 +61,12 @@ jobs:
           sudo apt-get install -y musl-tools
           echo "CC_$(echo '${{ matrix.target }}' | tr '-' '_')=musl-gcc" >> "$GITHUB_ENV"
       - name: Build
-        run: cargo build --release --locked -p alrunner-cli --target ${{ matrix.target }}
+        run: cargo build --release --locked -p alrunner-cli --features nup --target ${{ matrix.target }}
       - name: Smoke test
         run: release/smoke.sh "target/${{ matrix.target }}/release/al-runner${{ runner.os == 'Windows' && '.exe' || '' }}"
+      # ci.yml tests without the feature nup; this tests it, on the binary that ships.
+      - name: Fork tests
+        run: tests/nup/run.sh "target/${{ matrix.target }}/release/al-runner${{ runner.os == 'Windows' && '.exe' || '' }}"
       # Without release/README.txt: it says the Windows binary is signed.
       - name: Package
         run: |
