@@ -1,0 +1,115 @@
+name: Build, test and release (nup)
+
+# netik's fork: branch nup = upstream main + our fixes not yet merged upstream.
+# Runs upstream's CI, builds four targets, and releases only when all passed.
+# Not signed. The tag must not start with v3: that starts release-tag.yml.
+
+on:
+  push:
+    branches: [nup]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Same release profile as build-packages.yml (ADR-016).
+  CARGO_PROFILE_RELEASE_LTO: thin
+  CARGO_PROFILE_RELEASE_STRIP: symbols
+  # Shown by `al-runner --version`, so a fork binary is never taken for upstream's.
+  ALRUNNER_COMMIT: ${{ github.sha }}
+  ALRUNNER_VERSION_SUFFIX: +nup.${{ github.run_number }}
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+    with:
+      release_check: false
+    # What ci.yml's jobs request; less ends in startup_failure.
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+
+  build:
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest }
+          - { target: aarch64-pc-windows-msvc, os: windows-11-arm }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.98.1
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: package-${{ matrix.target }}
+      - name: Install the musl C compiler (for mimalloc)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          echo "CC_$(echo '${{ matrix.target }}' | tr '-' '_')=musl-gcc" >> "$GITHUB_ENV"
+      - name: Build
+        run: cargo build --release --locked -p alrunner-cli --target ${{ matrix.target }}
+      - name: Smoke test
+        run: release/smoke.sh "target/${{ matrix.target }}/release/al-runner${{ runner.os == 'Windows' && '.exe' || '' }}"
+      # Without release/README.txt: it says the Windows binary is signed.
+      - name: Package
+        run: |
+          mkdir -p stage dist
+          name="al-runner-nup.${{ github.run_number }}-${{ matrix.target }}"
+          cp LICENSE NOTICE stage/
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "target/${{ matrix.target }}/release/al-runner.exe" stage/
+            (cd stage && 7z a -tzip "../dist/$name.zip" . > /dev/null)
+          else
+            cp "target/${{ matrix.target }}/release/al-runner" stage/
+            tar -C stage -cJf "dist/$name.tar.xz" .
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p}' Cargo.toml)"
+          [ -n "$version" ] || { echo "::error::no workspace version in Cargo.toml"; exit 1; }
+          tag="$version-nup.$GITHUB_RUN_NUMBER"
+          (cd dist && sha256sum al-runner-* > SHA256SUMS && cat SHA256SUMS)
+          [ "$(grep -c . dist/SHA256SUMS)" = 4 ] || { echo "::error::expected 4 packages"; exit 1; }
+          {
+            echo "AL Runner $version with netik's fixes that are not merged upstream yet, built from $GITHUB_SHA."
+            echo
+            echo "Unofficial build of [aldevtools/BusinessCentral.AL.Runner](https://github.com/aldevtools/BusinessCentral.AL.Runner), not signed. See LICENSE (Business Source License 1.1) in each package."
+          } > notes.md
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" --latest \
+            --title "al-runner $tag" --notes-file notes.md
