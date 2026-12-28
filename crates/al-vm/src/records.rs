@@ -1816,7 +1816,8 @@ impl Session {
             r.own_read = own_read;
         }
         self.note_replayed_load(rec);
-        self.auto_calculate(rec)
+        self.auto_calculate(rec)?;
+        self.recalculate_shown_flowfields(rec)
     }
 
     /// The Date, Time and DateTime values of a database table's row as its SQL columns hold them (`sqltime`), and its Decimal

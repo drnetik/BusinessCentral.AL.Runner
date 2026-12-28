@@ -595,7 +595,9 @@ impl Session {
             "onaftergetrecord" => self.host_read_part_marks(st),
             _ => Vec::new(),
         };
-        let r = self.in_page_trigger(st, name, |s| s.page_trigger_run(st, name, args));
+        let r = self.on_current_row(st, name, |s| {
+            s.in_page_trigger(st, name, |s| s.page_trigger_run(st, name, args))
+        });
         if name == "onaftergetcurrrecord" && matches!(r, Err(Signal::Error(_))) {
             // `lookup_refresh.rs` `lookup_move_stopped` reads it.
             st.borrow_mut().lookup_left.curr_record_raised();
@@ -1049,6 +1051,16 @@ impl Session {
     /// the platform's last word. `allow` is the `var Allow...` parameter some of them carry; the
     /// returned flag is what the subscribers left in it.
     fn page_event(&mut self, st: &St, event: &str, allow: Option<bool>, below: Option<bool>) -> Result<bool, Signal> {
+        self.on_current_row(st, event, |s| s.page_event_run(st, event, allow, below))
+    }
+
+    fn page_event_run(
+        &mut self,
+        st: &St,
+        event: &str,
+        allow: Option<bool>,
+        below: Option<bool>,
+    ) -> Result<bool, Signal> {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         self.note_event(object, event, None);

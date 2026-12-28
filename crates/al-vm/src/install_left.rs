@@ -242,6 +242,7 @@ impl Session {
             setfilter_from_fieldref: _,
             permission_autocalc: _,
             permission_page_calc: _,
+            current_row_page: _,
             find_first_read: _,
             al_record_call: _,
             permission_opening_source: _,

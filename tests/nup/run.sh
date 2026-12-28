@@ -28,5 +28,6 @@ cp -r "tests/nup/$removed" "$work/"
 mv "$work/$removed/deps" "$work/deps"
 check "$work/$removed" 9 --dep "$work/deps/other"
 check tests/nup/8080-report-inherent-permissions 5
+check tests/nup/page-flowfields-after-find 3
 check tests/neighbors/relation-lookup-close-list 5
 exit $status

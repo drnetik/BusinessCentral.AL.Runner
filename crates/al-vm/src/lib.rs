@@ -1242,6 +1242,8 @@ pub struct Session {
     /// True while a page calculates the FlowFields of its controls: BC drops such a control when the session cannot read the
     /// source table (corpus:"LT Y24 Perm Reads" Y24_P15, `testpage_field`), which the runtime does not model, so a denial refuses.
     pub(crate) permission_page_calc: bool,
+    /// The page whose OnAfterGetCurrRecord or OnAfterGetCurrRecordEvent runs (`recalculate_shown_flowfields`).
+    pub(crate) current_row_page: Option<Rc<RefCell<pages::PageState>>>,
     /// True while the AL call `Record.FindFirst` of a fresh, stored record scans for its row and loads it (`Session::as_find_first`): the FlowField filters checked
     /// then are checked for it (permission_system_flowfield.rs).
     pub(crate) find_first_read: bool,
@@ -1723,6 +1725,7 @@ impl Session {
             setfilter_from_fieldref: false,
             permission_autocalc: false,
             permission_page_calc: false,
+            current_row_page: None,
             find_first_read: false,
             al_record_call: None,
             permission_opening_source: None,
